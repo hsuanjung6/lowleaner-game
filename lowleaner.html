@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scrambled Spelling Game</title>
+<style>
+    /* CSS 部分 (樣式和排版) - 保持不變 */
+    body {
+        font-family: 'Arial', sans-serif;
+        background-color: #e3f2fd; 
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        margin: 0;
+    }
+    .game-title { color: #0288d1; margin-bottom: 10px; font-size: 24px; }
+    .score-display { font-size: 20px; font-weight: bold; color: #01579b; margin-bottom: 20px; }
+    .game-area {
+        background: white;
+        padding: 30px;
+        border-radius: 15px;
+        box-shadow: 0 6px 15px rgba(0,0,0,0.1);
+        width: 90%;
+        max-width: 450px;
+        text-align: center;
+    }
+    .hint-box { font-size: 18px; color: #4caf50; margin-bottom: 20px; font-style: italic; }
+    
+    /* Display boxes for the word */
+    #spelling-box {
+        min-height: 50px;
+        border: 2px dashed #039be5;
+        border-radius: 8px;
+        margin-bottom: 20px;
+        padding: 5px;
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+    .letter-tile-display {
+        background-color: #039be5;
+        color: white;
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 20px;
+        cursor: pointer;
+    }
+
+    /* Letter buttons for input */
+    #letter-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin-bottom: 20px;
+    }
+    .letter-tile-input {
+        background-color: #00bcd4;
+        color: white;
+        border: none;
+        padding: 10px 12px;
+        border-radius: 6px;
+        font-size: 20px;
+        cursor: pointer;
+        transition: transform 0.1s;
+    }
+    .letter-tile-input:hover { background-color: #0097a7; }
+    .letter-tile-input:disabled { background-color: #90a4ae; cursor: default; }
+
+    #check-btn, #next-btn {
+        background-color: #ff9800;
+        color: white;
+        border: none;
+        padding: 12px 25px;
+        border-radius: 8px;
+        font-size: 18px;
+        cursor: pointer;
+        margin-top: 10px;
+        width: 100%;
+    }
+    #next-btn { background-color: #4caf50; display: none; }
+    .result { margin-top: 15px; font-weight: bold; min-height: 20px; }
+    .correct { color: #4caf50; }
+    .wrong { color: #f44336; }
+</style>
+</head>
+<body>
+
+<div class="game-title">字母重組拼字挑戰 📝</div>
+<div class="score-display">Score: <span id="score">0</span> | Q: <span id="q-number">1</span> / 9</div>
+
+<div class="game-area">
+    <div class="hint-box" id="hint-box"></div>
+    
+    <div id="spelling-box">
+        </div>
+
+    <div id="letter-buttons">
+        </div>
+
+    <button id="check-btn" onclick="checkSpelling()">CHECK WORD</button>
+    <button id="next-btn" onclick="nextQuestion()">NEXT WORD</button>
+    
+    <div class="result" id="result-message"></div>
+</div>
+
+<script>
+    const vocabulary = [
+        { word: "sunny", hint: "A perfect day for the beach." },
+        { word: "windy", hint: "You need to hold your hat!" },
+        { word: "cloudy", hint: "The sun is hiding behind the gray things." },
+        { word: "rainy", hint: "You need an umbrella." },
+        { word: "snowy", hint: "It is white and cold, perfect for a snowman." },
+        { word: "storm", hint: "Loud thunder and lightning." },
+        { word: "tornado", hint: "A very dangerous, fast spinning wind." },
+        { word: "hurricane", hint: "A strong storm that forms over warm water." },
+        { word: "typhoon", hint: "Same as a hurricane, but common near Taiwan." }
+    ];
+
+    let currentQ = 0;
+    let score = 0;
+    let currentLetters = []; 
+    const spellingBox = document.getElementById('spelling-box');
+    const letterButtonsDiv = document.getElementById('letter-buttons');
+
+    function shuffleString(str) {
+        let array = str.split('');
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array.join('');
+    }
+
+    function loadQuestion() {
+        if (currentQ >= vocabulary.length) {
+            endGame();
+            return;
+        }
+        
+        const currentWord = vocabulary[currentQ].word;
+        const scrambled = shuffleString(currentWord);
+
+        document.getElementById('q-number').innerText = currentQ + 1;
+        document.getElementById('score').innerText = score;
+        document.getElementById('hint-box').innerText = "Hint: " + vocabulary[currentQ].hint;
+        document.getElementById('result-message').innerText = '';
+        document.getElementById('check-btn').style.display = 'block';
+        document.getElementById('next-btn').style.display = 'none';
+        
+        spellingBox.innerHTML = '';
+        letterButtonsDiv.innerHTML = '';
+        currentLetters = [];
+
+        // Render scrambled letter buttons
+        scrambled.split('').forEach((char, index) => {
+            const button = document.createElement('button');
+            button.classList.add('letter-tile-input');
+            button.innerText = char.toUpperCase();
+            button.dataset.originalIndex = index; 
+            // 確保這裡的點擊事件能夠被正確綁定
+            button.onclick = () => moveLetterToSpellingBox(button, char.toLowerCase()); 
+            letterButtonsDiv.appendChild(button);
+        });
+    }
+
+    function moveLetterToSpellingBox(button, char) {
+        // Move letter from button area to spelling box
+        const tile = document.createElement('div');
+        tile.classList.add('letter-tile-display');
+        tile.innerText = char.toUpperCase();
+        tile.dataset.originalChar = char;
+        tile.onclick = () => moveLetterBack(tile, button); 
+        spellingBox.appendChild(tile);
+        currentLetters.push(char);
+
+        // Disable the original button
+        button.disabled = true;
+        button.style.opacity = 0;
+    }
+
+    function moveLetterBack(tile, originalButton) {
+        // Find the index of the letter being removed
+        const index = Array.from(spellingBox.children).indexOf(tile);
+        currentLetters.splice(index, 1);
+
+        // Remove tile from spelling box
+        spellingBox.removeChild(tile);
+
+        // Re-enable the corresponding button
+        originalButton.disabled = false;
+        originalButton.style.opacity = 1;
+    }
+
+    function checkSpelling() {
+        const userSpelling = currentLetters.join('');
+        const correctWord = vocabulary[currentQ].word;
+        const resultDiv = document.getElementById('result-message');
+
+        if (userSpelling === correctWord) {
+            score += 10;
+            resultDiv.innerHTML = `<span class="correct">✅ Correct! (${correctWord.toUpperCase()})</span>`;
+            document.getElementById('score').innerText = score;
+            document.getElementById('check-btn').style.display = 'none';
+            document.getElementById('next-btn').style.display = 'block';
+            
+            // Disable all buttons to freeze the current puzzle
+            document.querySelectorAll('.letter-tile-input').forEach(btn => btn.disabled = true);
+        } else {
+            resultDiv.innerHTML = `<span class="wrong">❌ Try again. The word is not ${userSpelling.toUpperCase()}.</span>`;
+        }
+    }
+
+    function nextQuestion() {
+        currentQ++;
+        loadQuestion();
+    }
+
+    function endGame() {
+        document.querySelector('.game-area').innerHTML = `
+            <h2>遊戲結束！ 🎉</h2>
+            <p style="font-size:24px;">你的最終得分是: ${score} / ${vocabulary.length * 10}</p>
+            <button id="restart-btn" onclick="window.location.reload()">重新開始</button>
+        `;
+    }
+
+    // *** FIX: 使用 DOMContentLoaded 確保在所有元素載入後啟動遊戲 ***
+    document.addEventListener('DOMContentLoaded', loadQuestion);
+
+</script>
+
+</body>
+</html>
